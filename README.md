@@ -107,14 +107,80 @@ same ordering, so put it after conditional values when it is intended as a
 fallback. The parameters of one `auth_hash_check_time` or
 `auth_hash_check_token` directive are selected as one configuration value.
 
-| Directive | Syntax | Default | Context |
-|---|---|---|---|
-| `auth_hash` | `on \| off` | `off` | `http`, `server`, `location`, `when` |
-| `auth_hash_check_time` | `complex_value [range_start=complex_value] [range_end=complex_value] [format=format] [timezone=gmt\|gmt+HHMM\|gmt-HHMM]` | none | `http`, `server`, `location`, `when` |
-| `auth_hash_check_token` | `complex_value [digest=hex\|base64\|base64url\|bin]` | none | `http`, `server`, `location`, `when` |
-| `auth_hash_message` | `complex_value` | none | `http`, `server`, `location`, `when` |
-| `auth_hash_secret` | `complex_value` | none | `http`, `server`, `location`, `when` |
-| `auth_hash_algorithm` | `name` | `sha256` | `http`, `server`, `location`, `when` |
+Directives
+==========
+
+auth_hash
+---------
+
+**syntax:** `auth_hash on | off`
+
+**default:** `auth_hash off`
+
+**context:** `http`, `server`, `location`, `when`
+
+Enables or disables hash verification. When disabled, `$auth_hash` is empty.
+
+auth_hash_check_time
+--------------------
+
+**syntax:** `auth_hash_check_time complex_value [range_start=complex_value] [range_end=complex_value] [format=format] [timezone=gmt|gmt+HHMM|gmt-HHMM]`
+
+**default:** none
+
+**context:** `http`, `server`, `location`, `when`
+
+Specifies the request time and its valid range. `format=%s` selects a Unix
+timestamp, `format=%ms` a millisecond timestamp, and `format=%x` a hexadecimal
+timestamp. Other format strings are parsed as dates. `range_start` and
+`range_end` may contain variables.
+
+auth_hash_check_token
+---------------------
+
+**syntax:** `auth_hash_check_token complex_value [digest=hex|base64|base64url|bin]`
+
+**default:** none
+
+**context:** `http`, `server`, `location`, `when`
+
+Specifies the supplied hash and its encoding. The default digest encoding is
+`hex`.
+
+auth_hash_message
+-----------------
+
+**syntax:** `auth_hash_message complex_value`
+
+**default:** none
+
+**context:** `http`, `server`, `location`, `when`
+
+Specifies the message whose digest is verified. The value may contain
+variables.
+
+auth_hash_secret
+----------------
+
+**syntax:** `auth_hash_secret complex_value`
+
+**default:** none
+
+**context:** `http`, `server`, `location`, `when`
+
+Specifies the secret exposed through `$auth_hash_secret`. The value may contain
+variables and can be included in `auth_hash_message`.
+
+auth_hash_algorithm
+-------------------
+
+**syntax:** `auth_hash_algorithm name`
+
+**default:** `auth_hash_algorithm sha256`
+
+**context:** `http`, `server`, `location`, `when`
+
+Specifies an OpenSSL digest algorithm name.
 
 Application side should use a standard hash function to generate hash, which then needs to be hex or base64url encoded. Example in Perl below.
 

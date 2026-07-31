@@ -23,6 +23,15 @@ Dynamic nginx module `ngx_http_auth_hash_module.so` module
 
     ./configure --with-compat --add-dynamic-module=/absolute/path/to/ngx_http_auth_hash_module
 
+To enable `condition` and `when`, build `ngx_condition_module` statically in
+the same Nginx configuration:
+
+```bash
+./configure \
+    --add-module=/path/to/ngx_condition_module \
+    --add-module=/path/to/ngx_http_auth_hash_module
+```
+
 Build Nginx
 
     make
@@ -49,8 +58,8 @@ location ^~ /files/ {
     auth_hash_check_time $arg_ts range_end=$arg_e format=%s;
 
     # Set the token value used for checking
-    # Available formats are hex (default), base64, base64url and bin
-    auth_hash_check_token $arg_st format=hex;
+    # Available digests are hex (default), base64, base64url and bin
+    auth_hash_check_token $arg_st digest=hex;
 
     # Secret key
     auth_hash_secret "my_secret_key";
@@ -72,6 +81,40 @@ location ^~ /files/ {
     rewrite ^/files/(.*)$ /files/$1 break;
 }
 ```
+
+Conditional configuration
+=========================
+
+All module directives support `http`, `server` and `location`. When
+[`ngx_condition_module`](https://git.hanada.info/hanada/ngx_condition_module)
+is built into Nginx, they also support `when` in each of those contexts.
+Every directive selects its value independently:
+
+```nginx
+condition use_sha512 str_eq $host secure.example.com;
+
+when use_sha512 {
+    auth_hash_algorithm sha512;
+    auth_hash_secret secure_key;
+}
+
+auth_hash_algorithm sha256;
+auth_hash_secret default_key;
+```
+
+The first matching value is used. An unconditional value participates in the
+same ordering, so put it after conditional values when it is intended as a
+fallback. The parameters of one `auth_hash_check_time` or
+`auth_hash_check_token` directive are selected as one configuration value.
+
+| Directive | Syntax | Default | Context |
+|---|---|---|---|
+| `auth_hash` | `on \| off` | `off` | `http`, `server`, `location`, `when` |
+| `auth_hash_check_time` | `complex_value [range_start=complex_value] [range_end=complex_value] [format=format] [timezone=gmt\|gmt+HHMM\|gmt-HHMM]` | none | `http`, `server`, `location`, `when` |
+| `auth_hash_check_token` | `complex_value [digest=hex\|base64\|base64url\|bin]` | none | `http`, `server`, `location`, `when` |
+| `auth_hash_message` | `complex_value` | none | `http`, `server`, `location`, `when` |
+| `auth_hash_secret` | `complex_value` | none | `http`, `server`, `location`, `when` |
+| `auth_hash_algorithm` | `name` | `sha256` | `http`, `server`, `location`, `when` |
 
 Application side should use a standard hash function to generate hash, which then needs to be hex or base64url encoded. Example in Perl below.
 

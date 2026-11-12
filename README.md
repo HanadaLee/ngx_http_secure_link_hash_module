@@ -7,21 +7,21 @@ Description:
 The Nginx secure link HASH module enhances the security and functionality of the standard secure link module.
 Secure token is created using secure HASH construction with an arbitrary hash algorithm supported by OpenSSL, e.g.:
 `blake2b512`, `blake2s256`, `gost`, `md4`, `md5`, `mdc2`, `rmd160`, `sha1`, `sha224`, `sha256`,
-`sha3-224`, `sha3-256`, `sha3-384`, `sha3-512`, `sha384`, `sha512`, `sha512-224`, `sha512-256`, `shake128`, `shake256`, `sm3`.
+`sha3-224`, `sha3-256`, `sha3-384`, `sha3-512`, `sha384`, `sha512`, `sha512-224`, `sha512-256`, `sm3`.
 
 Installation:
 =============
 
-You'll need to re-compile Nginx from source to include this module.  
+You'll need to re-compile Nginx from source to include this module.
 Modify your compile of Nginx by adding the following directive (modified to suit your path of course):
 
 Static module (built-in nginx binary)
 
-    ./configure --add-module=/absolute/path/to/ngx_http_auth_hash_module
+    ./configure --add-module=/absolute/path/to/ngx_http_secure_link_hash_module
 
-Dynamic nginx module `ngx_http_auth_hash_module.so` module
+Dynamic nginx module `ngx_http_secure_link_hash_module.so` module
 
-    ./configure --with-compat --add-dynamic-module=/absolute/path/to/ngx_http_auth_hash_module
+    ./configure --with-compat --add-dynamic-module=/absolute/path/to/ngx_http_secure_link_hash_module
 
 To enable `expr` and `when`, build `ngx_expr_module` statically in
 the same Nginx configuration:
@@ -29,7 +29,7 @@ the same Nginx configuration:
 ```bash
 ./configure \
     --add-module=/path/to/ngx_expr_module \
-    --add-module=/path/to/ngx_http_auth_hash_module
+    --add-module=/path/to/ngx_http_secure_link_hash_module
 ```
 
 Build Nginx
@@ -40,7 +40,7 @@ Build Nginx
 Usage:
 ======
 
-Message to be hashed is defined by `auth_hash_message`, `secret_key` is given by `auth_hash_secret`, and hashing algorithm H is defined by `auth_hash_algorithm`.
+Message to be hashed is defined by `secure_link_hash_message`, `secret_key` is given by `secure_link_hash_secret`, and hashing algorithm H is defined by `secure_link_hash_algorithm`.
 
 For improved security, the time or a timestamp (depending on the date format specified by format parameter) should be appended to the message to be hashed.
 
@@ -50,31 +50,31 @@ Configuration example for server side.
 
 ```nginx
 location ^~ /files/ {
-    # Enables the feature, if disabled, $auth_hash will always be empty
-    auth_hash on;
+    # Enables the feature, if disabled, $secure_link_hash will always be empty
+    secure_link_hash on;
 
     # Set the time value used for checking.
     # You can set the expiration time range, the format of the time value, and the time zone of the time value
-    auth_hash_check_time $arg_ts range_end=$arg_e format=%s;
+    secure_link_hash_check_time $arg_ts range_end=$arg_e format=%s;
 
     # Set the token value used for checking
     # Available digests are hex (default), base64, base64url and bin
-    auth_hash_check_token $arg_st digest=hex;
+    secure_link_hash_check_token $arg_st digest=hex;
 
     # Secret key
-    auth_hash_secret "my_secret_key";
+    secure_link_hash_secret "my_secret_key";
 
     # Message to be verified
-    auth_hash_message "$uri|$arg_ts|$arg_e|$auth_hash_secret";
+    secure_link_hash_message "$uri|$arg_ts|$arg_e|$secure_link_hash_secret";
 
     # Cryptographic hash function to be used
-    auth_hash_algorithm sha256;
+    secure_link_hash_algorithm sha256;
 
     # In production environment, we should not reveal to potential attacker
     # why hash authentication has failed
-    # - If the hash is incorrect then $auth_hash is a NULL string.
-    # - If the hash is correct and the link has not expired then $auth_hash is "1".
-    if ($auth_hash != "1") {
+    # - If the hash is incorrect then $secure_link_hash is a NULL string.
+    # - If the hash is correct and the link has not expired then $secure_link_hash is "1".
+    if ($secure_link_hash != "1") {
         return 403;
     }
 
@@ -86,7 +86,7 @@ Conditional configuration
 =========================
 
 All module directives support `http`, `server` and `location`. When
-[`ngx_expr_module`](https://git.hanada.info/hanada/ngx_condition_module)
+[`ngx_expr_module`](https://git.hanada.info/hanada/ngx_expr_module)
 is built into Nginx, they also support `when` in each of those contexts.
 Every directive selects its value independently:
 
@@ -94,37 +94,37 @@ Every directive selects its value independently:
 expr use_sha512 str_eq $host secure.example.com;
 
 when use_sha512 {
-    auth_hash_algorithm sha512;
-    auth_hash_secret secure_key;
+    secure_link_hash_algorithm sha512;
+    secure_link_hash_secret secure_key;
 }
 
-auth_hash_algorithm sha256;
-auth_hash_secret default_key;
+secure_link_hash_algorithm sha256;
+secure_link_hash_secret default_key;
 ```
 
 The first matching value is used. An unconditional value participates in the
 same ordering, so put it after conditional values when it is intended as a
-fallback. The parameters of one `auth_hash_check_time` or
-`auth_hash_check_token` directive are selected as one configuration value.
+fallback. The parameters of one `secure_link_hash_check_time` or
+`secure_link_hash_check_token` directive are selected as one configuration value.
 
 Directives
 ==========
 
-auth_hash
+secure_link_hash
 ---------
 
-**syntax:** `auth_hash on | off`
+**syntax:** `secure_link_hash on | off`
 
-**default:** `auth_hash off`
+**default:** `secure_link_hash off`
 
 **context:** `http`, `server`, `location`, `when`
 
-Enables or disables hash verification. When disabled, `$auth_hash` is empty.
+Enables or disables hash verification. When disabled, `$secure_link_hash` is empty.
 
-auth_hash_check_time
+secure_link_hash_check_time
 --------------------
 
-**syntax:** `auth_hash_check_time complex_value [range_start=complex_value] [range_end=complex_value] [format=format] [timezone=gmt|gmt+HHMM|gmt-HHMM]`
+**syntax:** `secure_link_hash_check_time complex_value [range_start=complex_value] [range_end=complex_value] [format=format] [timezone=gmt|gmt+HHMM|gmt-HHMM]`
 
 **default:** none
 
@@ -135,10 +135,10 @@ timestamp, `format=%ms` a millisecond timestamp, and `format=%x` a hexadecimal
 timestamp. Other format strings are parsed as dates. `range_start` and
 `range_end` may contain variables.
 
-auth_hash_check_token
+secure_link_hash_check_token
 ---------------------
 
-**syntax:** `auth_hash_check_token complex_value [digest=hex|base64|base64url|bin]`
+**syntax:** `secure_link_hash_check_token complex_value [digest=hex|base64|base64url|bin]`
 
 **default:** none
 
@@ -147,10 +147,10 @@ auth_hash_check_token
 Specifies the supplied hash and its encoding. The default digest encoding is
 `hex`.
 
-auth_hash_message
+secure_link_hash_message
 -----------------
 
-**syntax:** `auth_hash_message complex_value`
+**syntax:** `secure_link_hash_message complex_value`
 
 **default:** none
 
@@ -159,28 +159,28 @@ auth_hash_message
 Specifies the message whose digest is verified. The value may contain
 variables.
 
-auth_hash_secret
+secure_link_hash_secret
 ----------------
 
-**syntax:** `auth_hash_secret complex_value`
+**syntax:** `secure_link_hash_secret complex_value`
 
 **default:** none
 
 **context:** `http`, `server`, `location`, `when`
 
-Specifies the secret exposed through `$auth_hash_secret`. The value may contain
-variables and can be included in `auth_hash_message`.
+Specifies the secret exposed through `$secure_link_hash_secret`. The value may contain
+variables and can be included in `secure_link_hash_message`.
 
-auth_hash_algorithm
+secure_link_hash_algorithm
 -------------------
 
-**syntax:** `auth_hash_algorithm name`
+**syntax:** `secure_link_hash_algorithm name`
 
-**default:** `auth_hash_algorithm sha256`
+**default:** `secure_link_hash_algorithm sha256`
 
 **context:** `http`, `server`, `location`, `when`
 
-Specifies an OpenSSL digest algorithm name.
+Specifies an OpenSSL digest algorithm name with a fixed output size. Extendable-output functions such as SHAKE are not supported.
 
 Application side should use a standard hash function to generate hash, which then needs to be hex or base64url encoded. Example in Perl below.
 
@@ -274,13 +274,13 @@ echo "http://127.0.0.1$URL?st=$TOKEN&ts=$TIME_STAMP&e=$EXPIRES"
 
 Embedded Variables
 ==================
-* `$auth_hash` - If the hash is correct and the link has not expired then $auth_hash is "1". Otherwise, it is null.
-* `$auth_hash_secret` - The value of the auth_hash_secret directive 
+* `$secure_link_hash` - If the hash is correct and the link has not expired then $secure_link_hash is "1". Otherwise, it is null.
+* `$secure_link_hash_secret` - The value of the secure_link_hash_secret directive
 
 
 Contributing:
 =============
 
-Git source repositories: http://github.com/hanadalee/ngx_http_auth_hash_module/tree/master
+Git source repositories: http://github.com/hanadalee/ngx_http_secure_link_hash_module/tree/master
 
 Please feel free to fork the project at GitHub and submit pull requests or patches.

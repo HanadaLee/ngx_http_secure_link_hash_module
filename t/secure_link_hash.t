@@ -1,6 +1,6 @@
 #!/usr/bin/perl
 
-# Tests for ngx_http_auth_hash_module.
+# Tests for ngx_http_secure_link_hash_module.
 
 ###############################################################################
 
@@ -21,7 +21,7 @@ select STDERR; $| = 1;
 select STDOUT; $| = 1;
 
 my $t = Test::Nginx->new()->has(qw/http rewrite ngx_expr_module
-	ngx_http_auth_hash_module/)->plan(12);
+	ngx_http_secure_link_hash_module/)->plan(12);
 
 $t->write_file_expand('nginx.conf', <<'EOF');
 
@@ -35,11 +35,11 @@ events {
 http {
     %%TEST_GLOBALS_HTTP%%
 
-    auth_hash on;
-    auth_hash_check_token $http_x_token digest=hex;
-    auth_hash_message payload;
-    auth_hash_secret default-secret;
-    auth_hash_algorithm sha256;
+    secure_link_hash on;
+    secure_link_hash_check_token $http_x_token digest=hex;
+    secure_link_hash_message payload;
+    secure_link_hash_secret default-secret;
+    secure_link_hash_algorithm sha256;
 
     server {
         listen       127.0.0.1:8080;
@@ -49,46 +49,46 @@ http {
 
         location = /verify {
             when alternate {
-                auth_hash on;
-                auth_hash_message alternate;
-                auth_hash_secret alternate-secret;
-                auth_hash_algorithm sha512;
+                secure_link_hash on;
+                secure_link_hash_message alternate;
+                secure_link_hash_secret alternate-secret;
+                secure_link_hash_algorithm sha512;
             }
 
-            return 200 "$auth_hash|$auth_hash_secret";
+            return 200 "$secure_link_hash|$secure_link_hash_secret";
         }
 
         location = /base64 {
-            auth_hash_check_token $http_x_token digest=base64;
-            return 200 "$auth_hash";
+            secure_link_hash_check_token $http_x_token digest=base64;
+            return 200 "$secure_link_hash";
         }
 
         location = /base64url {
-            auth_hash_check_token $http_x_token digest=base64url;
-            return 200 "$auth_hash";
+            secure_link_hash_check_token $http_x_token digest=base64url;
+            return 200 "$secure_link_hash";
         }
 
         location = /disabled {
-            auth_hash off;
-            return 200 "$auth_hash|$auth_hash_secret";
+            secure_link_hash off;
+            return 200 "$secure_link_hash|$secure_link_hash_secret";
         }
 
         location = /time {
-            auth_hash_check_time $arg_ts range_start=-5 range_end=5
+            secure_link_hash_check_time $arg_ts range_start=-5 range_end=5
                 format=%s;
-            return 200 "$auth_hash";
+            return 200 "$secure_link_hash";
         }
 
         location = /milliseconds {
-            auth_hash_check_time $arg_ts range_start=-5 range_end=5
+            secure_link_hash_check_time $arg_ts range_start=-5 range_end=5
                 format=%ms;
-            return 200 "$auth_hash";
+            return 200 "$secure_link_hash";
         }
 
         location = /hex-time {
-            auth_hash_check_time $arg_ts range_start=-5 range_end=5
+            secure_link_hash_check_time $arg_ts range_start=-5 range_end=5
                 format=%x;
-            return 200 "$auth_hash";
+            return 200 "$secure_link_hash";
         }
     }
 }

@@ -11,15 +11,15 @@
 #include <openssl/crypto.h>
 
 
-#define NGX_HTTP_AUTH_HASH_TIMESTAMP     1
-#define NGX_HTTP_AUTH_HASH_MSTIMESTAMP   2
-#define NGX_HTTP_AUTH_HASH_HEXTIMESTAMP  3
-#define NGX_HTTP_AUTH_HASH_DATE          4
+#define NGX_HTTP_SECURE_LINK_HASH_TIMESTAMP     1
+#define NGX_HTTP_SECURE_LINK_HASH_MSTIMESTAMP   2
+#define NGX_HTTP_SECURE_LINK_HASH_HEXTIMESTAMP  3
+#define NGX_HTTP_SECURE_LINK_HASH_DATE          4
 
-#define NGX_HTTP_AUTH_HASH_HEX           1
-#define NGX_HTTP_AUTH_HASH_BASE64URL     2
-#define NGX_HTTP_AUTH_HASH_BASE64        3
-#define NGX_HTTP_AUTH_HASH_BIN           4
+#define NGX_HTTP_SECURE_LINK_HASH_HEX           1
+#define NGX_HTTP_SECURE_LINK_HASH_BASE64URL     2
+#define NGX_HTTP_SECURE_LINK_HASH_BASE64        3
+#define NGX_HTTP_SECURE_LINK_HASH_BIN           4
 
 typedef struct {
     ngx_http_complex_value_t  *time;
@@ -28,55 +28,58 @@ typedef struct {
     ngx_uint_t                 time_mode;
     ngx_str_t                  time_format;
     time_t                     time_offset;
-} ngx_http_auth_hash_time_conf_t;
+} ngx_http_secure_link_hash_time_conf_t;
 
 
 typedef struct {
     ngx_http_complex_value_t  *token;
     ngx_uint_t                 token_digest;
-} ngx_http_auth_hash_token_conf_t;
+} ngx_http_secure_link_hash_token_conf_t;
 
 
 typedef struct {
 #if (NGX_EXPR)
-    ngx_array_t               *enable;
-    ngx_array_t               *time;
-    ngx_array_t               *token;
-    ngx_array_t               *message;
-    ngx_array_t               *secret;
-    ngx_array_t               *algorithm;
+    ngx_array_t  *enable;
+    ngx_array_t  *time;
+    ngx_array_t  *token;
+    ngx_array_t  *message;
+    ngx_array_t  *secret;
+    ngx_array_t  *algorithm;
 #else
-    ngx_flag_t                 enable;
-    ngx_http_auth_hash_time_conf_t   *time;
-    ngx_http_auth_hash_token_conf_t  *token;
-    ngx_http_complex_value_t  *message;
-    ngx_http_complex_value_t  *secret;
-    ngx_str_t                  algorithm;
+    ngx_flag_t                               enable;
+    ngx_http_secure_link_hash_time_conf_t   *time;
+    ngx_http_secure_link_hash_token_conf_t  *token;
+    ngx_http_complex_value_t                *message;
+    ngx_http_complex_value_t                *secret;
+    ngx_str_t                                algorithm;
 #endif
-} ngx_http_auth_hash_conf_t;
+} ngx_http_secure_link_hash_conf_t;
 
 
-static ngx_int_t ngx_http_auth_hash_variable(ngx_http_request_t *r,
+static ngx_int_t ngx_http_secure_link_hash_variable(ngx_http_request_t *r,
     ngx_http_variable_value_t *v, uintptr_t data);
-static ngx_int_t ngx_http_auth_hash_secret_variable(ngx_http_request_t *r,
-    ngx_http_variable_value_t *v, uintptr_t data);
-static void *ngx_http_auth_hash_create_conf(ngx_conf_t *cf);
-static char *ngx_http_auth_hash_merge_conf(ngx_conf_t *cf, void *parent,
+static ngx_int_t ngx_http_secure_link_hash_secret_variable(
+    ngx_http_request_t *r, ngx_http_variable_value_t *v, uintptr_t data);
+static void *ngx_http_secure_link_hash_create_conf(ngx_conf_t *cf);
+static char *ngx_http_secure_link_hash_merge_conf(ngx_conf_t *cf, void *parent,
     void *child);
 
-static ngx_int_t ngx_http_auth_hash_hex_decode(ngx_str_t *dst,
+static ngx_int_t ngx_http_secure_link_hash_hex_decode(ngx_str_t *dst,
     ngx_str_t *src);
-static ngx_int_t ngx_http_auth_hash_is_valid_num(ngx_str_t *s);
-static char *ngx_http_auth_hash_check_time(ngx_conf_t *cf,
+static ngx_int_t ngx_http_secure_link_hash_parse_offset(ngx_str_t *value,
+    time_t *offset);
+static ngx_int_t ngx_http_secure_link_hash_decode_base64(ngx_str_t *dst,
+    ngx_str_t *src, ngx_uint_t url);
+static char *ngx_http_secure_link_hash_check_time(ngx_conf_t *cf,
     ngx_command_t *cmd, void *conf);
-static char *ngx_http_auth_hash_check_token(ngx_conf_t *cf,
+static char *ngx_http_secure_link_hash_check_token(ngx_conf_t *cf,
     ngx_command_t *cmd, void *conf);
-static ngx_int_t ngx_http_auth_hash_add_variables(ngx_conf_t *cf);
+static ngx_int_t ngx_http_secure_link_hash_add_variables(ngx_conf_t *cf);
 
 
-static ngx_command_t  ngx_http_auth_hash_commands[] = {
+static ngx_command_t  ngx_http_secure_link_hash_commands[] = {
 
-    { ngx_string("auth_hash"),
+    { ngx_string("secure_link_hash"),
       NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF
 #if (NGX_EXPR)
                         |NGX_HTTP_MAIN_WHEN_CONF|NGX_HTTP_SRV_WHEN_CONF
@@ -89,34 +92,34 @@ static ngx_command_t  ngx_http_auth_hash_commands[] = {
       ngx_conf_set_flag_slot,
 #endif
       NGX_HTTP_LOC_CONF_OFFSET,
-      offsetof(ngx_http_auth_hash_conf_t, enable),
+      offsetof(ngx_http_secure_link_hash_conf_t, enable),
       NULL },
 
-    { ngx_string("auth_hash_check_time"),
+    { ngx_string("secure_link_hash_check_time"),
       NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF
 #if (NGX_EXPR)
                         |NGX_HTTP_MAIN_WHEN_CONF|NGX_HTTP_SRV_WHEN_CONF
                         |NGX_HTTP_LOC_WHEN_CONF
 #endif
                         |NGX_CONF_1MORE,
-      ngx_http_auth_hash_check_time,
+      ngx_http_secure_link_hash_check_time,
       NGX_HTTP_LOC_CONF_OFFSET,
       0,
       NULL },
 
-    { ngx_string("auth_hash_check_token"),
+    { ngx_string("secure_link_hash_check_token"),
       NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF
 #if (NGX_EXPR)
                         |NGX_HTTP_MAIN_WHEN_CONF|NGX_HTTP_SRV_WHEN_CONF
                         |NGX_HTTP_LOC_WHEN_CONF
 #endif
                         |NGX_CONF_TAKE12,
-      ngx_http_auth_hash_check_token,
+      ngx_http_secure_link_hash_check_token,
       NGX_HTTP_LOC_CONF_OFFSET,
       0,
       NULL },
 
-    { ngx_string("auth_hash_message"),
+    { ngx_string("secure_link_hash_message"),
       NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF
 #if (NGX_EXPR)
                         |NGX_HTTP_MAIN_WHEN_CONF|NGX_HTTP_SRV_WHEN_CONF
@@ -129,10 +132,10 @@ static ngx_command_t  ngx_http_auth_hash_commands[] = {
       ngx_http_set_complex_value_slot,
 #endif
       NGX_HTTP_LOC_CONF_OFFSET,
-      offsetof(ngx_http_auth_hash_conf_t, message),
+      offsetof(ngx_http_secure_link_hash_conf_t, message),
       NULL },
 
-    { ngx_string("auth_hash_secret"),
+    { ngx_string("secure_link_hash_secret"),
       NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF
 #if (NGX_EXPR)
                         |NGX_HTTP_MAIN_WHEN_CONF|NGX_HTTP_SRV_WHEN_CONF
@@ -145,10 +148,10 @@ static ngx_command_t  ngx_http_auth_hash_commands[] = {
       ngx_http_set_complex_value_slot,
 #endif
       NGX_HTTP_LOC_CONF_OFFSET,
-      offsetof(ngx_http_auth_hash_conf_t, secret),
+      offsetof(ngx_http_secure_link_hash_conf_t, secret),
       NULL },
 
-    { ngx_string("auth_hash_algorithm"),
+    { ngx_string("secure_link_hash_algorithm"),
       NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF
 #if (NGX_EXPR)
                         |NGX_HTTP_MAIN_WHEN_CONF|NGX_HTTP_SRV_WHEN_CONF
@@ -161,52 +164,52 @@ static ngx_command_t  ngx_http_auth_hash_commands[] = {
       ngx_conf_set_str_slot,
 #endif
       NGX_HTTP_LOC_CONF_OFFSET,
-      offsetof(ngx_http_auth_hash_conf_t, algorithm),
+      offsetof(ngx_http_secure_link_hash_conf_t, algorithm),
       NULL },
 
       ngx_null_command
 };
 
 
-static ngx_http_module_t  ngx_http_auth_hash_module_ctx = {
-    ngx_http_auth_hash_add_variables,           /* preconfiguration */
-    NULL,                                       /* postconfiguration */
+static ngx_http_module_t  ngx_http_secure_link_hash_module_ctx = {
+    ngx_http_secure_link_hash_add_variables,  /* preconfiguration */
+    NULL,                                     /* postconfiguration */
 
-    NULL,                                       /* create main configuration */
-    NULL,                                       /* init main configuration */
+    NULL,                                     /* create main configuration */
+    NULL,                                     /* init main configuration */
 
-    NULL,                                       /* create server conf */
-    NULL,                                       /* merge server configuration */
+    NULL,                                     /* create server conf */
+    NULL,                                     /* merge server configuration */
 
-    ngx_http_auth_hash_create_conf,             /* create location conf */
-    ngx_http_auth_hash_merge_conf               /* merge location conf */
+    ngx_http_secure_link_hash_create_conf,    /* create location conf */
+    ngx_http_secure_link_hash_merge_conf      /* merge location conf */
 };
 
 
-ngx_module_t  ngx_http_auth_hash_module = {
+ngx_module_t  ngx_http_secure_link_hash_module = {
     NGX_MODULE_V1,
-    &ngx_http_auth_hash_module_ctx,             /* module context */
-    ngx_http_auth_hash_commands,                /* module directives */
-    NGX_HTTP_MODULE,                            /* module type */
-    NULL,                                       /* init master */
-    NULL,                                       /* init module */
-    NULL,                                       /* init process */
-    NULL,                                       /* init thread */
-    NULL,                                       /* exit thread */
-    NULL,                                       /* exit process */
-    NULL,                                       /* exit master */
+    &ngx_http_secure_link_hash_module_ctx,  /* module context */
+    ngx_http_secure_link_hash_commands,     /* module directives */
+    NGX_HTTP_MODULE,                        /* module type */
+    NULL,                                   /* init master */
+    NULL,                                   /* init module */
+    NULL,                                   /* init process */
+    NULL,                                   /* init thread */
+    NULL,                                   /* exit thread */
+    NULL,                                   /* exit process */
+    NULL,                                   /* exit master */
     NGX_MODULE_V1_PADDING
 };
 
 
-static ngx_http_variable_t ngx_http_auth_hash_vars[] = {
+static ngx_http_variable_t  ngx_http_secure_link_hash_vars[] = {
 
-    { ngx_string("auth_hash"), NULL,
-      ngx_http_auth_hash_variable,
-      0, NGX_HTTP_VAR_CHANGEABLE, 0 },
+    { ngx_string("secure_link_hash"), NULL,
+      ngx_http_secure_link_hash_variable,
+      0, NGX_HTTP_VAR_CHANGEABLE|NGX_HTTP_VAR_NOCACHEABLE, 0 },
 
-    { ngx_string("auth_hash_secret"), NULL,
-      ngx_http_auth_hash_secret_variable,
+    { ngx_string("secure_link_hash_secret"), NULL,
+      ngx_http_secure_link_hash_secret_variable,
       0, NGX_HTTP_VAR_NOCACHEABLE, 0 },
 
       ngx_http_null_variable
@@ -214,27 +217,27 @@ static ngx_http_variable_t ngx_http_auth_hash_vars[] = {
 
 
 static ngx_int_t
-ngx_http_auth_hash_variable(ngx_http_request_t *r,
+ngx_http_secure_link_hash_variable(ngx_http_request_t *r,
     ngx_http_variable_value_t *v, uintptr_t data)
 {
-    u_char                            hash_buf[EVP_MAX_MD_SIZE];
-    u_char                            digest_buf[EVP_MAX_MD_SIZE];
-    u_int                             digest_len;
-    time_t                            timestamp, now, start, end;
-    ngx_int_t                         is_negative;
-    ngx_int_t                         start_is_valid, end_is_valid;
-    ngx_flag_t                        enable;
-    ngx_str_t                         hash, value;
-    ngx_str_t                        *algorithm;
-    ngx_tm_t                          tm;
-    EVP_MD_CTX                       *md;
-    const EVP_MD                     *evp_md;
-    ngx_http_complex_value_t         *message, *secret;
-    ngx_http_auth_hash_conf_t        *conf;
-    ngx_http_auth_hash_time_conf_t   *time_conf;
-    ngx_http_auth_hash_token_conf_t  *token_conf;
+    int                                      md_size;
+    char                                    *date, *last;
+    u_int                                    digest_len;
+    time_t                                   timestamp, now, start, end;
+    ngx_tm_t                                 tm;
+    ngx_str_t                                hash, value, *algorithm;
+    ngx_int_t                                start_set, end_set;
+    ngx_flag_t                               enable;
+    EVP_MD_CTX                              *md;
+    const EVP_MD                            *evp_md;
+    ngx_http_complex_value_t                *message, *secret;
+    ngx_http_secure_link_hash_conf_t        *conf;
+    ngx_http_secure_link_hash_time_conf_t   *time_conf;
+    ngx_http_secure_link_hash_token_conf_t  *token_conf;
+    u_char                                   hash_buf[EVP_MAX_MD_SIZE];
+    u_char                                   digest_buf[EVP_MAX_MD_SIZE];
 
-    conf = ngx_http_get_module_loc_conf(r, ngx_http_auth_hash_module);
+    conf = ngx_http_get_module_loc_conf(r, ngx_http_secure_link_hash_module);
 
 #if (NGX_EXPR)
     enable = ngx_http_get_expr_flag_value(r, conf->enable);
@@ -258,7 +261,7 @@ ngx_http_auth_hash_variable(ngx_http_request_t *r,
         || secret == NULL)
     {
         ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                      "auth hash: disabled");
+                      "secure link hash: disabled");
         goto not_found;
     }
 
@@ -270,95 +273,36 @@ ngx_http_auth_hash_variable(ngx_http_request_t *r,
     }
 
     start = 0;
-    if (time_conf->start == NULL) {
-        start_is_valid = 0;
+    end = 0;
+    start_set = (time_conf->start != NULL);
+    end_set = (time_conf->end != NULL);
 
-    } else {
+    if (start_set) {
         if (ngx_http_complex_value(r, time_conf->start, &value) != NGX_OK) {
             return NGX_ERROR;
         }
 
-        if (value.len > 0) {
-            is_negative = 0;
-
-            if (value.data[0] == '-') {
-                is_negative = 1;
-                value.data++;
-                value.len--;
-            }
-
-            if (value.len >= 2
-                && value.data[0] == '0' && value.data[1] == 'x')
-            {
-                start = ngx_hextoi(value.data + 2, value.len - 2);
-
-            } else {
-                start = ngx_atoi(value.data, value.len);
-            }
-
-            if (start == NGX_ERROR) {
-                start_is_valid = 0;
-            }
-
-            if (is_negative) {
-                start = -start;
-            }
-
-            start_is_valid = 1;
-
-        } else {
-            start_is_valid = 0;
+        if (ngx_http_secure_link_hash_parse_offset(&value, &start) != NGX_OK) {
+            goto not_found;
         }
     }
 
-    end = 0;
-    if (time_conf->end == NULL) {
-        end_is_valid = 0;
-
-    } else {
+    if (end_set) {
         if (ngx_http_complex_value(r, time_conf->end, &value) != NGX_OK) {
             return NGX_ERROR;
         }
 
-        if (value.len > 0) {
-            is_negative = 0;
-
-            if (value.data[0] == '-') {
-                is_negative = 1;
-                value.data++;
-                value.len--;
-            }
-
-            if (value.len >= 2
-                && value.data[0] == '0' && value.data[1] == 'x')
-            {
-                end = ngx_hextoi(value.data + 2, value.len - 2);
-
-            } else {
-                end = ngx_atoi(value.data, value.len);
-            }
-
-            if (end == NGX_ERROR) {
-                end_is_valid = 0;
-            }
-
-            if (is_negative) {
-                end = -end;
-            }
-
-            end_is_valid = 1;
-
-        } else {
-            end_is_valid = 0;
+        if (ngx_http_secure_link_hash_parse_offset(&value, &end) != NGX_OK) {
+            goto not_found;
         }
     }
 
     /* invalid time range */
-    if ((start_is_valid == 0 && end_is_valid == 0)
-        || (start_is_valid == 1 && end_is_valid == 1 && start > end))
+    if ((start_set == 0 && end_set == 0)
+        || (start_set == 1 && end_set == 1 && start > end))
     {
         ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                      "auth hash: invalid time range");
+                      "secure link hash: invalid time range");
         goto not_found;
     }
 
@@ -368,33 +312,42 @@ ngx_http_auth_hash_variable(ngx_http_request_t *r,
 
     if (value.len == 0) {
         ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                      "auth hash: time is empty");
+                      "secure link hash: time is empty");
         goto not_found;
     }
 
-    if (time_conf->time_mode == NGX_HTTP_AUTH_HASH_TIMESTAMP) {
-        timestamp = (time_t) ngx_atoi(value.data, value.len);
+    if (time_conf->time_mode == NGX_HTTP_SECURE_LINK_HASH_TIMESTAMP) {
+        timestamp = ngx_atotm(value.data, value.len);
 
-    } else if (time_conf->time_mode == NGX_HTTP_AUTH_HASH_MSTIMESTAMP) {
+    } else if (time_conf->time_mode == NGX_HTTP_SECURE_LINK_HASH_MSTIMESTAMP) {
 
-        if (value.len < 4) {
+        if (value.len < 4
+            || ngx_atoi(value.data + value.len - 3, 3) == NGX_ERROR)
+        {
             ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                          "auth hash: time len too short");
+                          "secure link hash: time len too short");
             goto not_found;
         }
 
         /* cut off the milliseconds part */
-        timestamp = (time_t) ngx_atoi(value.data, value.len - 3);
+        timestamp = ngx_atotm(value.data, value.len - 3);
 
-    } else if (time_conf->time_mode == NGX_HTTP_AUTH_HASH_HEXTIMESTAMP) {
+    } else if (time_conf->time_mode == NGX_HTTP_SECURE_LINK_HASH_HEXTIMESTAMP) {
         timestamp = (time_t) ngx_hextoi(value.data, value.len);
 
-    } else { /* NGX_HTTP_AUTH_HASH_DATE */
+    } else { /* NGX_HTTP_SECURE_LINK_HASH_DATE */
         ngx_memzero(&tm, sizeof(ngx_tm_t));
 
-        if (strptime((char *) value.data,
-                     (char *) time_conf->time_format.data, &tm) == NULL)
-        {
+        date = ngx_pnalloc(r->pool, value.len + 1);
+        if (date == NULL) {
+            return NGX_ERROR;
+        }
+
+        ngx_memcpy(date, value.data, value.len);
+        date[value.len] = '\0';
+
+        last = strptime(date, (char *) time_conf->time_format.data, &tm);
+        if (last != date + value.len) {
             ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
                           "failed to parse date string");
             return NGX_ERROR;
@@ -405,7 +358,15 @@ ngx_http_auth_hash_variable(ngx_http_request_t *r,
 
         if (timestamp == (time_t) NGX_ERROR) {
             ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                          "auth hash: date conversion failed");
+                          "secure link hash: date conversion failed");
+            goto not_found;
+        }
+
+        if ((time_conf->time_offset > 0
+             && timestamp < time_conf->time_offset)
+            || (time_conf->time_offset < 0
+                && timestamp > NGX_MAX_TIME_T_VALUE + time_conf->time_offset))
+        {
             goto not_found;
         }
 
@@ -414,31 +375,42 @@ ngx_http_auth_hash_variable(ngx_http_request_t *r,
 
     if (timestamp <= 0) {
         ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                      "auth hash: timestamp must be positive num");
+                      "secure link hash: timestamp must be positive num");
         goto not_found;
     }
 
     now = ngx_time();
-    if ((start_is_valid && (now < timestamp + start))
-        || (end_is_valid && (now > timestamp + end)))
+    if ((start_set && now - timestamp < start)
+        || (end_set && now - timestamp > end))
     {
         ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                      "auth hash: request not yet valid or expired");
+                      "secure link hash: request not yet valid or expired");
         goto not_found;
     }
 
 token:
 
+    if (algorithm == NULL || algorithm->len == 0) {
+        goto not_found;
+    }
+
     evp_md = EVP_get_digestbyname((const char *) algorithm->data);
     if (evp_md == NULL) {
         ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
-                       "auth hash: unknown cryptographic "
+                       "secure link hash: unknown cryptographic "
                        "hash function \"%s\"", algorithm->data);
 
         return NGX_ERROR;
     }
 
-    hash.len  = (u_int) EVP_MD_size(evp_md);
+    md_size = EVP_MD_size(evp_md);
+    if (md_size <= 0 || md_size > EVP_MAX_MD_SIZE
+        || (EVP_MD_flags(evp_md) & EVP_MD_FLAG_XOF))
+    {
+        goto not_found;
+    }
+
+    hash.len = md_size;
     hash.data = hash_buf;
 
     if (ngx_http_complex_value(r, token_conf->token, &value) != NGX_OK) {
@@ -447,30 +419,39 @@ token:
 
     if (value.len == 0) {
         ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                      "auth hash: token is empty");
+                      "secure link hash: token is empty");
         goto not_found;
     }
 
-    if (token_conf->token_digest == NGX_HTTP_AUTH_HASH_HEX) {
-        if (ngx_http_auth_hash_hex_decode(&hash, &value) != NGX_OK) {
+    if (token_conf->token_digest == NGX_HTTP_SECURE_LINK_HASH_HEX) {
+        if (ngx_http_secure_link_hash_hex_decode(&hash, &value) != NGX_OK) {
             ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                          "auth hash: token hex decode fail");
+                          "secure link hash: token hex decode fail");
             goto not_found;
         }
 
-    } else if (token_conf->token_digest == NGX_HTTP_AUTH_HASH_BASE64) {
+    } else if (token_conf->token_digest == NGX_HTTP_SECURE_LINK_HASH_BASE64) {
 
-        if (ngx_decode_base64(&hash, &value) != NGX_OK) {
+        if (ngx_http_secure_link_hash_decode_base64(&hash, &value, 0)
+
+            != NGX_OK)
+
+        {
             ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                          "auth hash: token base64 decode fail");
+                          "secure link hash: token base64 decode fail");
             goto not_found;
         }
 
-    } else if (token_conf->token_digest == NGX_HTTP_AUTH_HASH_BASE64URL) {
+    } else if (token_conf->token_digest == NGX_HTTP_SECURE_LINK_HASH_BASE64URL)
+    {
 
-        if (ngx_decode_base64url(&hash, &value) != NGX_OK) {
+        if (ngx_http_secure_link_hash_decode_base64(&hash, &value, 1)
+
+            != NGX_OK)
+
+        {
             ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                          "auth hash: token base64url decode fail");
+                          "secure link hash: token base64url decode fail");
             goto not_found;
         }
 
@@ -478,9 +459,9 @@ token:
         hash = value;
     }
 
-    if (hash.len != (u_int) EVP_MD_size(evp_md)) {
+    if (hash.len != (size_t) md_size) {
         ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                      "auth hash: token len mismatch");
+                      "secure link hash: token len mismatch");
         goto not_found;
     }
 
@@ -489,7 +470,7 @@ token:
     }
 
     ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
-                   "auth hash: message: \"%V\"", &value);
+                   "secure link hash: message: \"%V\"", &value);
 
     md = EVP_MD_CTX_create();
     if (md == NULL) {
@@ -515,11 +496,12 @@ token:
     }
 
     EVP_MD_CTX_destroy(md);
-    md = NULL;
 
-    if (CRYPTO_memcmp(hash_buf, digest_buf, EVP_MD_size(evp_md)) != 0) {
+    if (digest_len != (unsigned int) md_size
+        || CRYPTO_memcmp(hash.data, digest_buf, hash.len) != 0)
+    {
         ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                      "auth hash: token value mismatch");
+                      "secure link hash: token value mismatch");
         goto not_found;
     }
 
@@ -537,10 +519,8 @@ digest_failed:
         EVP_MD_CTX_destroy(md);
     }
 
-    md = NULL;
-
     ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                  "auth hash: digest calculation failed");
+                  "secure link hash: digest calculation failed");
 
 not_found:
 
@@ -551,14 +531,14 @@ not_found:
 
 
 static ngx_int_t
-ngx_http_auth_hash_secret_variable(ngx_http_request_t *r,
+ngx_http_secure_link_hash_secret_variable(ngx_http_request_t *r,
     ngx_http_variable_value_t *v, uintptr_t data)
 {
-    ngx_http_auth_hash_conf_t  *conf;
-    ngx_http_complex_value_t   *complex;
-    ngx_str_t                   secret;
+    ngx_str_t                          secret;
+    ngx_http_complex_value_t          *complex;
+    ngx_http_secure_link_hash_conf_t  *conf;
 
-    conf = ngx_http_get_module_loc_conf(r, ngx_http_auth_hash_module);
+    conf = ngx_http_get_module_loc_conf(r, ngx_http_secure_link_hash_module);
 
 #if (NGX_EXPR)
     complex = ngx_http_get_expr_ptr_value(r, conf->secret);
@@ -586,11 +566,11 @@ ngx_http_auth_hash_secret_variable(ngx_http_request_t *r,
 
 
 static void *
-ngx_http_auth_hash_create_conf(ngx_conf_t *cf)
+ngx_http_secure_link_hash_create_conf(ngx_conf_t *cf)
 {
-    ngx_http_auth_hash_conf_t  *conf;
+    ngx_http_secure_link_hash_conf_t  *conf;
 
-    conf = ngx_pcalloc(cf->pool, sizeof(ngx_http_auth_hash_conf_t));
+    conf = ngx_pcalloc(cf->pool, sizeof(ngx_http_secure_link_hash_conf_t));
     if (conf == NULL) {
         return NULL;
     }
@@ -604,6 +584,10 @@ ngx_http_auth_hash_create_conf(ngx_conf_t *cf)
     conf->algorithm = NGX_CONF_UNSET_PTR;
 #else
     conf->enable = NGX_CONF_UNSET;
+    conf->time = NGX_CONF_UNSET_PTR;
+    conf->token = NGX_CONF_UNSET_PTR;
+    conf->message = NGX_CONF_UNSET_PTR;
+    conf->secret = NGX_CONF_UNSET_PTR;
 #endif
 
     return conf;
@@ -611,10 +595,10 @@ ngx_http_auth_hash_create_conf(ngx_conf_t *cf)
 
 
 static char *
-ngx_http_auth_hash_merge_conf(ngx_conf_t *cf, void *parent, void *child)
+ngx_http_secure_link_hash_merge_conf(ngx_conf_t *cf, void *parent, void *child)
 {
-    ngx_http_auth_hash_conf_t  *prev = parent;
-    ngx_http_auth_hash_conf_t  *conf = child;
+    ngx_http_secure_link_hash_conf_t  *prev = parent;
+    ngx_http_secure_link_hash_conf_t  *conf = child;
 
 #if (NGX_EXPR)
     ngx_str_t  algorithm = ngx_string("sha256");
@@ -650,77 +634,93 @@ ngx_http_auth_hash_merge_conf(ngx_conf_t *cf, void *parent, void *child)
 
 
 static ngx_int_t
-ngx_http_auth_hash_is_valid_num(ngx_str_t *s)
+ngx_http_secure_link_hash_parse_offset(ngx_str_t *value, time_t *offset)
 {
-    u_char      *p;
-    size_t       len;
+    ngx_str_t   s;
+    ngx_int_t   n;
+    ngx_uint_t  negative;
 
-    if (s == NULL || s->len == 0) {
-        return 0;
+    s = *value;
+    if (s.len == 0) {
+        return NGX_ERROR;
     }
 
-    p = s->data;
-    len = s->len;
+    negative = (s.data[0] == '-');
+    if (negative) {
+        s.data++;
+        s.len--;
+    }
 
-    if (*p == '-') {
-        p++;
-        len--;
+    if (s.len > 2 && s.data[0] == '0' && s.data[1] == 'x') {
+        n = ngx_hextoi(s.data + 2, s.len - 2);
+        if (n == NGX_ERROR || (uint64_t) n > NGX_MAX_TIME_T_VALUE) {
+            return NGX_ERROR;
+        }
 
-        if (len == 0) {
-            return 0;
+        *offset = (time_t) n;
+
+    } else {
+        *offset = ngx_atotm(s.data, s.len);
+        if (*offset == (time_t) NGX_ERROR) {
+            return NGX_ERROR;
         }
     }
 
-    if (len > 2 && p[0] == '0' && (p[1] == 'x')) {
-        p += 2;
-        len -= 2;
-
-        if (len == 0) {
-            return 0;
-        }
-
-        while (len--) {
-            if (!((*p >= '0' && *p <= '9')
-                  || (*p >= 'a' && *p <= 'f')
-                  || (*p >= 'A' && *p <= 'F')))
-            {
-                return 0;
-            }
-
-            p++;
-        }
-
-        return 1;
+    if (negative) {
+        *offset = -*offset;
     }
 
-    while (len--) {
-        if (!(*p >= '0' && *p <= '9')) {
-            return 0;
-        }
+    return NGX_OK;
+}
 
-        p++;
+
+static ngx_int_t
+ngx_http_secure_link_hash_decode_base64(ngx_str_t *dst, ngx_str_t *src,
+    ngx_uint_t url)
+{
+    size_t     i, len, padded;
+    ngx_int_t  rc;
+
+    len = (dst->len * 8 + 5) / 6;
+    padded = ngx_base64_encoded_length(dst->len);
+
+    if (src->len != len && src->len != padded) {
+        return NGX_ERROR;
     }
 
-    return 1;
+    for (i = 0; i < len; i++) {
+        if (src->data[i] == '=') {
+            return NGX_ERROR;
+        }
+    }
+
+    for (i = len; i < src->len; i++) {
+        if (src->data[i] != '=') {
+            return NGX_ERROR;
+        }
+    }
+
+    rc = url ? ngx_decode_base64url(dst, src) : ngx_decode_base64(dst, src);
+
+    return rc;
 }
 
 
 static char *
-ngx_http_auth_hash_check_time(ngx_conf_t *cf,
+ngx_http_secure_link_hash_check_time(ngx_conf_t *cf,
     ngx_command_t *cmd, void *conf)
 {
-    ngx_http_auth_hash_conf_t       *slcf = conf;
-    ngx_http_auth_hash_time_conf_t  *time_conf;
+    ngx_http_secure_link_hash_conf_t  *slcf = conf;
 
-    time_t                            time_offset;
-    ngx_str_t                         s;
-    ngx_str_t                        *value;
-    ngx_uint_t                        i, j;
-    ngx_http_compile_complex_value_t  ccv;
+    time_t                                  time_offset, offset;
+    ngx_str_t                               s, *value;
+    ngx_uint_t                              i, j, format_set, timezone_set;
 #if (NGX_EXPR)
-    ngx_expr_when_id_t                expr_id;
-    ngx_conf_expr_ptr_ctx_t          *ctx;
+    ngx_expr_when_id_t                      expr_id;
+    ngx_conf_expr_ptr_ctx_t                *ctx;
 #endif
+    ngx_http_compile_complex_value_t        ccv;
+    ngx_http_secure_link_hash_time_conf_t  *time_conf;
 
 #if (NGX_EXPR)
     expr_id = ngx_expr_get_associated_when_id(cf);
@@ -728,8 +728,8 @@ ngx_http_auth_hash_check_time(ngx_conf_t *cf,
     if (slcf->time != NULL && slcf->time != NGX_CONF_UNSET_PTR
         && ngx_expr_find_ctx(slcf->time, expr_id,
                              sizeof(ngx_conf_expr_ptr_ctx_t),
-                             offsetof(ngx_conf_expr_ptr_ctx_t,
-                             expr_id)) != NULL)
+                             offsetof(ngx_conf_expr_ptr_ctx_t, expr_id))
+           != NULL)
     {
         return "is duplicate";
     }
@@ -740,12 +740,14 @@ ngx_http_auth_hash_check_time(ngx_conf_t *cf,
 #endif
 
     time_conf = ngx_pcalloc(cf->pool,
-                            sizeof(ngx_http_auth_hash_time_conf_t));
+                            sizeof(ngx_http_secure_link_hash_time_conf_t));
     if (time_conf == NULL) {
         return NGX_CONF_ERROR;
     }
 
-    time_conf->time_mode = NGX_HTTP_AUTH_HASH_TIMESTAMP;
+    format_set = 0;
+    timezone_set = 0;
+    time_conf->time_mode = NGX_HTTP_SECURE_LINK_HASH_TIMESTAMP;
     ngx_str_set(&time_conf->time_format, "%s");
 
     value = cf->args->elts;
@@ -771,27 +773,33 @@ ngx_http_auth_hash_check_time(ngx_conf_t *cf,
         if (value[i].len > 7
             && ngx_strncmp(value[i].data, "format=", 7) == 0)
         {
+            if (format_set) {
+                return "has a duplicate format parameter";
+            }
+
+            format_set = 1;
+
             s.len = value[i].len - 7;
             s.data = value[i].data + 7;
 
             if (s.len == 2 && s.data[0] == '%' && s.data[1] == 's') {
-                time_conf->time_mode = NGX_HTTP_AUTH_HASH_TIMESTAMP;
+                time_conf->time_mode = NGX_HTTP_SECURE_LINK_HASH_TIMESTAMP;
                 continue;
             }
 
             if (s.len == 3 && s.data[0] == '%'
                 && s.data[1] == 'm' && s.data[2] == 's')
             {
-                time_conf->time_mode = NGX_HTTP_AUTH_HASH_MSTIMESTAMP;
+                time_conf->time_mode = NGX_HTTP_SECURE_LINK_HASH_MSTIMESTAMP;
                 continue;
             }
 
             if (s.len == 2 && s.data[0] == '%' && s.data[1] == 'x') {
-                time_conf->time_mode = NGX_HTTP_AUTH_HASH_HEXTIMESTAMP;
+                time_conf->time_mode = NGX_HTTP_SECURE_LINK_HASH_HEXTIMESTAMP;
                 continue;
             }
 
-            time_conf->time_mode = NGX_HTTP_AUTH_HASH_DATE;
+            time_conf->time_mode = NGX_HTTP_SECURE_LINK_HASH_DATE;
             time_conf->time_format = s;
 
             continue;
@@ -800,10 +808,16 @@ ngx_http_auth_hash_check_time(ngx_conf_t *cf,
         if (value[i].len > 9
             && ngx_strncmp(value[i].data, "timezone=", 9) == 0)
         {
+            if (timezone_set) {
+                return "has a duplicate timezone parameter";
+            }
+
+            timezone_set = 1;
+
             s.len = value[i].len - 9;
             s.data = value[i].data + 9;
 
-            if (ngx_strncmp(s.data, "gmt", 3) != 0) {
+            if (s.len < 3 || ngx_strncmp(s.data, "gmt", 3) != 0) {
                 ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
                                    "invalid timezone format");
                 return NGX_CONF_ERROR;
@@ -830,6 +844,12 @@ ngx_http_auth_hash_check_time(ngx_conf_t *cf,
                 }
             }
 
+            if (ngx_atoi(s.data + 4, 2) > 23
+                || ngx_atoi(s.data + 6, 2) > 59)
+            {
+                return "has an invalid timezone offset";
+            }
+
             /* Parse timezone offset, e.g., +0800 or -0200 */
             time_offset = ((s.data[4] - '0') * 10
                            + (s.data[5] - '0')) * 3600;
@@ -845,14 +865,20 @@ ngx_http_auth_hash_check_time(ngx_conf_t *cf,
             continue;
         }
 
-        if (value[i].len > 12
+        if (value[i].len >= 12
             && ngx_strncmp(value[i].data, "range_start=", 12) == 0)
         {
+            if (time_conf->start != NULL) {
+                return "has a duplicate range_start parameter";
+            }
+
             s.len = value[i].len - 12;
             s.data = value[i].data + 12;
 
             if (ngx_strlchr(s.data, s.data + s.len, '$') == NULL) {
-                if (!ngx_http_auth_hash_is_valid_num(&s)) {
+                if (ngx_http_secure_link_hash_parse_offset(&s, &offset)
+                    != NGX_OK)
+                {
                     ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
                         "invalid numeric value in start parameter \"%V\"", &s);
                     return NGX_CONF_ERROR;
@@ -879,11 +905,17 @@ ngx_http_auth_hash_check_time(ngx_conf_t *cf,
         if (value[i].len >= 10
             && ngx_strncmp(value[i].data, "range_end=", 10) == 0)
         {
+            if (time_conf->end != NULL) {
+                return "has a duplicate range_end parameter";
+            }
+
             s.len = value[i].len - 10;
             s.data = value[i].data + 10;
 
             if (ngx_strlchr(s.data, s.data + s.len, '$') == NULL) {
-                if (!ngx_http_auth_hash_is_valid_num(&s)) {
+                if (ngx_http_secure_link_hash_parse_offset(&s, &offset)
+                    != NGX_OK)
+                {
                     ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
                         "invalid numeric value in end parameter \"%V\"", &s);
                     return NGX_CONF_ERROR;
@@ -903,7 +935,12 @@ ngx_http_auth_hash_check_time(ngx_conf_t *cf,
             }
 
             time_conf->end = ccv.complex_value;
+            continue;
         }
+
+        ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
+                           "invalid parameter \"%V\"", &value[i]);
+        return NGX_CONF_ERROR;
     }
 
 #if (NGX_EXPR)
@@ -931,18 +968,18 @@ ngx_http_auth_hash_check_time(ngx_conf_t *cf,
 
 
 static char *
-ngx_http_auth_hash_check_token(ngx_conf_t *cf,
+ngx_http_secure_link_hash_check_token(ngx_conf_t *cf,
     ngx_command_t *cmd, void *conf)
 {
-    ngx_http_auth_hash_conf_t        *slcf = conf;
-    ngx_http_auth_hash_token_conf_t  *token_conf;
+    ngx_http_secure_link_hash_conf_t  *slcf = conf;
 
-    ngx_str_t                        *value;
-    ngx_http_compile_complex_value_t  ccv;
+    ngx_str_t                               *value;
 #if (NGX_EXPR)
-    ngx_expr_when_id_t                expr_id;
-    ngx_conf_expr_ptr_ctx_t          *ctx;
+    ngx_expr_when_id_t                       expr_id;
+    ngx_conf_expr_ptr_ctx_t                 *ctx;
 #endif
+    ngx_http_compile_complex_value_t         ccv;
+    ngx_http_secure_link_hash_token_conf_t  *token_conf;
 
 #if (NGX_EXPR)
     expr_id = ngx_expr_get_associated_when_id(cf);
@@ -950,8 +987,8 @@ ngx_http_auth_hash_check_token(ngx_conf_t *cf,
     if (slcf->token != NULL && slcf->token != NGX_CONF_UNSET_PTR
         && ngx_expr_find_ctx(slcf->token, expr_id,
                              sizeof(ngx_conf_expr_ptr_ctx_t),
-                             offsetof(ngx_conf_expr_ptr_ctx_t,
-                             expr_id)) != NULL)
+                             offsetof(ngx_conf_expr_ptr_ctx_t, expr_id))
+           != NULL)
     {
         return "is duplicate";
     }
@@ -962,12 +999,12 @@ ngx_http_auth_hash_check_token(ngx_conf_t *cf,
 #endif
 
     token_conf = ngx_pcalloc(cf->pool,
-                             sizeof(ngx_http_auth_hash_token_conf_t));
+                             sizeof(ngx_http_secure_link_hash_token_conf_t));
     if (token_conf == NULL) {
         return NGX_CONF_ERROR;
     }
 
-    token_conf->token_digest = NGX_HTTP_AUTH_HASH_HEX;
+    token_conf->token_digest = NGX_HTTP_SECURE_LINK_HASH_HEX;
 
     value = cf->args->elts;
 
@@ -989,17 +1026,25 @@ ngx_http_auth_hash_check_token(ngx_conf_t *cf,
 
     if (cf->args->nelts == 3) {
 
-        if (ngx_strncmp(value[2].data, "digest=hex", 10) == 0) {
-            token_conf->token_digest = NGX_HTTP_AUTH_HASH_HEX;
+        if (value[2].len == 10
+            && ngx_strncmp(value[2].data, "digest=hex", 10) == 0)
+        {
+            token_conf->token_digest = NGX_HTTP_SECURE_LINK_HASH_HEX;
 
-        } else if (ngx_strncmp(value[2].data, "digest=base64url", 16) == 0) {
-            token_conf->token_digest = NGX_HTTP_AUTH_HASH_BASE64URL;
+        } else if (value[2].len == 16
+                   && ngx_strncmp(value[2].data, "digest=base64url", 16) == 0)
+        {
+            token_conf->token_digest = NGX_HTTP_SECURE_LINK_HASH_BASE64URL;
 
-        } else if (ngx_strncmp(value[2].data, "digest=base64", 13) == 0) {
-            token_conf->token_digest = NGX_HTTP_AUTH_HASH_BASE64;
+        } else if (value[2].len == 13
+                   && ngx_strncmp(value[2].data, "digest=base64", 13) == 0)
+        {
+            token_conf->token_digest = NGX_HTTP_SECURE_LINK_HASH_BASE64;
 
-        } else if (ngx_strncmp(value[2].data, "digest=bin", 10) == 0) {
-            token_conf->token_digest = NGX_HTTP_AUTH_HASH_BIN;
+        } else if (value[2].len == 10
+                   && ngx_strncmp(value[2].data, "digest=bin", 10) == 0)
+        {
+            token_conf->token_digest = NGX_HTTP_SECURE_LINK_HASH_BIN;
 
         } else {
             ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
@@ -1034,11 +1079,11 @@ ngx_http_auth_hash_check_token(ngx_conf_t *cf,
 
 
 static ngx_int_t
-ngx_http_auth_hash_hex_decode(ngx_str_t *dst, ngx_str_t *src)
+ngx_http_secure_link_hash_hex_decode(ngx_str_t *dst, ngx_str_t *src)
 {
-    size_t      i, half_len;
-    u_char     *p;
-    ngx_int_t   n;
+    size_t     i, half_len;
+    u_char    *p;
+    ngx_int_t  n;
 
     if (src->len % 2 != 0) {
         return NGX_ERROR;
@@ -1069,11 +1114,11 @@ ngx_http_auth_hash_hex_decode(ngx_str_t *dst, ngx_str_t *src)
 
 
 static ngx_int_t
-ngx_http_auth_hash_add_variables(ngx_conf_t *cf)
+ngx_http_secure_link_hash_add_variables(ngx_conf_t *cf)
 {
     ngx_http_variable_t  *var, *v;
 
-    for (v = ngx_http_auth_hash_vars; v->name.len; v++) {
+    for (v = ngx_http_secure_link_hash_vars; v->name.len; v++) {
         var = ngx_http_add_variable(cf, &v->name, v->flags);
         if (var == NULL) {
             return NGX_ERROR;

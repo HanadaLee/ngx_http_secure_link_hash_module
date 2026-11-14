@@ -25,6 +25,12 @@ Verifies hash-signed URLs with optional time limits. Supports fixed-length OpenS
   - [Node.js](#nodejs)
   - [Python](#python)
   - [Bash](#bash)
+- [URL signing examples](#url-signing-examples)
+  - [Type A](#type-a)
+  - [Type B](#type-b)
+  - [Type C](#type-c)
+  - [Type D](#type-d)
+  - [Generate links](#generate-links)
 - [Tests](#tests)
 - [Changelog](#changelog)
 - [Contributing](#contributing)
@@ -298,6 +304,52 @@ signature=$(printf '%s' "$message" | openssl dgst -sha256 | awk '{print $NF}')
 
 printf '%s\n' "https://example.com$path?st=$signature&ts=$timestamp&e=$lifetime"
 ```
+
+## URL signing examples
+
+The following examples use MD5 and a server-configured validity period of 1800 seconds. Include one configuration in a dedicated `server {}`, replace `REPLACE_WITH_YOUR_SECRET`, and set the document root or content handler.
+
+`path` below is the original resource path, beginning with `/` and excluding the query string and authentication prefixes. The examples sign its escaped form from `$request_uri`, preserving existing percent escapes. Query parameters are not included in the digest.
+
+| Type | Signed URL | MD5 input | Timestamp |
+| :--- | :--- | :--- | :--- |
+| [A](examples/type-a.conf) | `/path?auth_key=time-rand-uid-hash` | `path + "-" + time + "-" + rand + "-" + uid + "-" + key` | Decimal Unix seconds |
+| [B](examples/type-b.conf) | `/time/hash/path` | `key + time + path` | `YYYYMMDDHHMM`, GMT |
+| [C](examples/type-c.conf) | `/hash/time/path` | `key + path + time` | Hexadecimal Unix seconds |
+| [D](examples/type-d.conf) | `/path?sign=hash&time=time` | `key + path + time` | Decimal Unix seconds by default |
+
+### Type A
+
+The `auth_key` value contains four hyphen-separated fields. `rand` is alphanumeric, such as a UUID without hyphens; `uid` is numeric and defaults to `0` in the generator. The signature covers all three fields and the resource path. Duplicate `auth_key` parameters are rejected.
+
+### Type B
+
+The timestamp uses GMT and minute precision. The configuration parses it with `format=%Y%m%d%H%M timezone=gmt`. After verification, the timestamp and digest are removed from the path.
+
+### Type C
+
+The digest precedes the hexadecimal timestamp in the path. The timestamp's original letter case participates in the digest. Both authentication segments are removed after verification.
+
+### Type D
+
+The default query parameter names are `sign` and `time`. Duplicate occurrences are rejected. For hexadecimal timestamps, change `format=%s` to `format=%x` and use `--hex-time` when generating links.
+
+For the query-string form of Type C, use Type D with hexadecimal timestamps and rename `sign` and `time` to `KEY1` and `KEY2` in the configuration and generated URL.
+
+### Generate links
+
+[`examples/sign-url.py`](examples/sign-url.py) uses the Python standard library. It encodes non-ASCII paths and preserves existing percent escapes and query parameters.
+
+```sh
+python3 examples/sign-url.py a 'https://example.com/files/video.mp4' --key REPLACE_WITH_YOUR_SECRET
+python3 examples/sign-url.py b 'https://example.com/files/video.mp4' --key REPLACE_WITH_YOUR_SECRET
+python3 examples/sign-url.py c 'https://example.com/files/video.mp4' --key REPLACE_WITH_YOUR_SECRET
+python3 examples/sign-url.py d 'https://example.com/files/video.mp4' --key REPLACE_WITH_YOUR_SECRET
+```
+
+Use `--timestamp` to set the Unix timestamp explicitly. Type B formats it in GMT and drops the seconds. A link expires at the represented timestamp plus the configured validity period; `1800` is not embedded in the signed URL.
+
+Removing authentication query parameters before forwarding or generating cache keys is optional and is not included in these examples.
 
 ## Tests
 

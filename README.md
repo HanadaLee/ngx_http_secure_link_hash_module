@@ -1,94 +1,96 @@
-Nginx Secure Link HASH Module
-=============================
+# ngx_http_secure_link_hash_module
 
-Description:
-============
+Verifies hash-signed URLs with optional time limits. Supports fixed-length OpenSSL digests, hexadecimal and Base64 tokens, variable inputs, and conditional configuration through `ngx_expr_module`.
 
-The Nginx secure link HASH module enhances the security and functionality of the standard secure link module.
-Secure token is created using secure HASH construction with an arbitrary hash algorithm supported by OpenSSL, e.g.:
-`blake2b512`, `blake2s256`, `gost`, `md4`, `md5`, `mdc2`, `rmd160`, `sha1`, `sha224`, `sha256`,
-`sha3-224`, `sha3-256`, `sha3-384`, `sha3-512`, `sha384`, `sha512`, `sha512-224`, `sha512-256`, `sm3`.
+## Table of Contents
 
-Installation:
-=============
+- [Synopsis](#synopsis)
+- [Installation](#installation)
+  - [Static module](#static-module)
+  - [Dynamic module](#dynamic-module)
+- [Conditional configuration](#conditional-configuration)
+- [Directives](#directives)
+  - [secure_link_hash](#secure_link_hash)
+  - [secure_link_hash_check_time](#secure_link_hash_check_time)
+  - [secure_link_hash_check_token](#secure_link_hash_check_token)
+  - [secure_link_hash_message](#secure_link_hash_message)
+  - [secure_link_hash_secret](#secure_link_hash_secret)
+  - [secure_link_hash_algorithm](#secure_link_hash_algorithm)
+- [Embedded Variables](#embedded-variables)
+  - [$secure_link_hash](#secure_link_hash-1)
+  - [$secure_link_hash_secret](#secure_link_hash_secret-1)
+- [Token generation](#token-generation)
+  - [Perl](#perl)
+  - [PHP](#php)
+  - [Node.js](#nodejs)
+  - [Python](#python)
+  - [Bash](#bash)
+- [Tests](#tests)
+- [Changelog](#changelog)
+- [Contributing](#contributing)
+- [License](#license)
 
-You'll need to re-compile Nginx from source to include this module.
-Modify your compile of Nginx by adding the following directive (modified to suit your path of course):
-
-Static module (built-in nginx binary)
-
-    ./configure --add-module=/absolute/path/to/ngx_http_secure_link_hash_module
-
-Dynamic nginx module `ngx_http_secure_link_hash_module.so` module
-
-    ./configure --with-compat --add-dynamic-module=/absolute/path/to/ngx_http_secure_link_hash_module
-
-To enable `expr` and `when`, build `ngx_expr_module` statically in
-the same Nginx configuration:
-
-```bash
-./configure \
-    --add-module=/path/to/ngx_expr_module \
-    --add-module=/path/to/ngx_http_secure_link_hash_module
-```
-
-Build Nginx
-
-    make
-    make install
-
-Usage:
-======
-
-Message to be hashed is defined by `secure_link_hash_message`, `secret_key` is given by `secure_link_hash_secret`, and hashing algorithm H is defined by `secure_link_hash_algorithm`.
-
-For improved security, the time or a timestamp (depending on the date format specified by format parameter) should be appended to the message to be hashed.
-
-It is possible to create links with limited lifetime. This is defined by optional parameters range_start or range_end. If the expiration period is not specified, a link has the unlimited lifetime.
-
-Configuration example for server side.
+## Synopsis
 
 ```nginx
-location ^~ /files/ {
-    # Enables the feature, if disabled, $secure_link_hash will always be empty
+location /files/ {
     secure_link_hash on;
-
-    # Set the time value used for checking.
-    # You can set the expiration time range, the format of the time value, and the time zone of the time value
+    secure_link_hash_algorithm sha256;
+    secure_link_hash_secret my_secret_key;
+    secure_link_hash_message "$uri|$arg_ts|$arg_e|$secure_link_hash_secret";
+    secure_link_hash_check_token $arg_st digest=hex;
     secure_link_hash_check_time $arg_ts range_end=$arg_e format=%s;
 
-    # Set the token value used for checking
-    # Available digests are hex (default), base64, base64url and bin
-    secure_link_hash_check_token $arg_st digest=hex;
-
-    # Secret key
-    secure_link_hash_secret "my_secret_key";
-
-    # Message to be verified
-    secure_link_hash_message "$uri|$arg_ts|$arg_e|$secure_link_hash_secret";
-
-    # Cryptographic hash function to be used
-    secure_link_hash_algorithm sha256;
-
-    # In production environment, we should not reveal to potential attacker
-    # why hash authentication has failed
-    # - If the hash is incorrect then $secure_link_hash is a NULL string.
-    # - If the hash is correct and the link has not expired then $secure_link_hash is "1".
-    if ($secure_link_hash != "1") {
+    if ($secure_link_hash != 1) {
         return 403;
     }
 
-    rewrite ^/files/(.*)$ /files/$1 break;
+    root /srv/www;
 }
 ```
 
-Conditional configuration
-=========================
+The token covers the resource path, Unix timestamp, lifetime in seconds, and secret. Verification runs when `$secure_link_hash` is read; the `if` block rejects invalid or expired tokens.
 
-All module directives support `http`, `server` and `location`. When
-[`ngx_expr_module`](https://git.hanada.info/hanada/ngx_expr_module)
-is built into Nginx, they also support `when` in each of those contexts.
-Every directive selects its value independently:
+## Installation
+
+Requires nginx sources and the OpenSSL development headers and `libcrypto`. Run the following commands from the nginx source directory.
+
+### Static module
+
+```sh
+./configure --add-module=/path/to/ngx_http_secure_link_hash_module
+make
+make install
+```
+
+### Dynamic module
+
+Build against the same nginx version and compatible configuration options as the target binary:
+
+```sh
+./configure --with-compat --add-dynamic-module=/path/to/ngx_http_secure_link_hash_module
+make modules
+```
+
+Copy `objs/ngx_http_secure_link_hash_module.so` to the nginx modules directory, then load it in the main configuration context:
+
+```nginx
+load_module modules/ngx_http_secure_link_hash_module.so;
+```
+
+## Conditional configuration
+
+Build [ngx_expr_module](https://git.hanada.info/hanada/ngx_expr_module) statically in the same nginx configuration to enable `expr` and `when`:
+
+```sh
+./configure \
+    --add-module=/path/to/ngx_expr_module \
+    --add-module=/path/to/ngx_http_secure_link_hash_module
+make
+make install
+```
+
+All module directives support `when`. Each directive selects its value independently; place an unconditional fallback after conditional entries.
 
 ```nginx
 expr use_sha512 str_eq $host secure.example.com;
@@ -102,185 +104,223 @@ secure_link_hash_algorithm sha256;
 secure_link_hash_secret default_key;
 ```
 
-The first matching value is used. An unconditional value participates in the
-same ordering, so put it after conditional values when it is intended as a
-fallback. The parameters of one `secure_link_hash_check_time` or
-`secure_link_hash_check_token` directive are selected as one configuration value.
+The parameters of one `secure_link_hash_check_time` or `secure_link_hash_check_token` directive are selected together.
 
-Directives
-==========
+## Directives
 
-secure_link_hash
----------
+### secure_link_hash
 
-**syntax:** `secure_link_hash on | off`
-
-**default:** `secure_link_hash off`
-
-**context:** `http`, `server`, `location`, `when`
+| Syntax: | **secure_link_hash** `on` \| `off`; |
+| :--- | :--- |
+| Default: | `secure_link_hash off;` |
+| Context: | `http`, `server`, `location`, `when` |
 
 Enables or disables hash verification. When disabled, `$secure_link_hash` is empty.
 
-secure_link_hash_check_time
---------------------
+### secure_link_hash_check_time
 
-**syntax:** `secure_link_hash_check_time complex_value [range_start=complex_value] [range_end=complex_value] [format=format] [timezone=gmt|gmt+HHMM|gmt-HHMM]`
+| Syntax: | **secure_link_hash_check_time** `value [range_start=value] [range_end=value] [format=format] [timezone=gmt\|gmt+HHMM\|gmt-HHMM];` |
+| :--- | :--- |
+| Default: | — |
+| Context: | `http`, `server`, `location`, `when` |
 
-**default:** none
+Specifies the token timestamp and its valid range. The timestamp, `range_start`, and `range_end` may contain variables.
 
-**context:** `http`, `server`, `location`, `when`
+The bounds apply to the token's age, `current time - timestamp`, in seconds. Both bounds are inclusive. An omitted bound is unrestricted; if neither is configured, expiration is not checked.
 
-Specifies the request time and its valid range. `format=%s` selects a Unix
-timestamp, `format=%ms` a millisecond timestamp, and `format=%x` a hexadecimal
-timestamp. Other format strings are parsed as dates. `range_start` and
-`range_end` may contain variables.
+| Format | Timestamp representation |
+| :--- | :--- |
+| `%s` | Decimal Unix seconds; the default |
+| `%ms` | Decimal Unix milliseconds |
+| `%x` | Hexadecimal Unix seconds |
+| Other | A date parsed using the [POSIX `strptime()` format specifiers](https://pubs.opengroup.org/onlinepubs/9799919799/functions/strptime.html) |
 
-secure_link_hash_check_token
----------------------
+The exact values `%s`, `%ms`, and `%x` select the module's timestamp modes listed above. `timezone` applies to date formats and defaults to `gmt`. Unix timestamps are independent of this setting.
 
-**syntax:** `secure_link_hash_check_token complex_value [digest=hex|base64|base64url|bin]`
+### secure_link_hash_check_token
 
-**default:** none
+| Syntax: | **secure_link_hash_check_token** `value [digest=hex\|base64\|base64url\|bin];` |
+| :--- | :--- |
+| Default: | — |
+| Context: | `http`, `server`, `location`, `when` |
 
-**context:** `http`, `server`, `location`, `when`
+Specifies the supplied digest. The value may contain variables. The default encoding is `hex`.
 
-Specifies the supplied hash and its encoding. The default digest encoding is
-`hex`.
+| Encoding | Token representation |
+| :--- | :--- |
+| `hex` | Hexadecimal, accepting uppercase or lowercase letters |
+| `base64` | Standard Base64 |
+| `base64url` | URL-safe Base64 |
+| `bin` | Raw digest bytes |
 
-secure_link_hash_message
------------------
+### secure_link_hash_message
 
-**syntax:** `secure_link_hash_message complex_value`
+| Syntax: | **secure_link_hash_message** `value;` |
+| :--- | :--- |
+| Default: | — |
+| Context: | `http`, `server`, `location`, `when` |
 
-**default:** none
+Specifies the message whose digest is verified. The value may contain variables. Include the timestamp and any client-supplied lifetime in the message when using time-limited links.
 
-**context:** `http`, `server`, `location`, `when`
+### secure_link_hash_secret
 
-Specifies the message whose digest is verified. The value may contain
-variables.
+| Syntax: | **secure_link_hash_secret** `value;` |
+| :--- | :--- |
+| Default: | — |
+| Context: | `http`, `server`, `location`, `when` |
 
-secure_link_hash_secret
-----------------
+Specifies the value exposed through `$secure_link_hash_secret`. The value may contain variables. Include it explicitly in `secure_link_hash_message`; it is not appended automatically.
 
-**syntax:** `secure_link_hash_secret complex_value`
+### secure_link_hash_algorithm
 
-**default:** none
+| Syntax: | **secure_link_hash_algorithm** `name;` |
+| :--- | :--- |
+| Default: | `secure_link_hash_algorithm sha256;` |
+| Context: | `http`, `server`, `location`, `when` |
 
-**context:** `http`, `server`, `location`, `when`
+Specifies an OpenSSL digest algorithm, such as `md5`, `sha256`, `sha512`, or `sha3-256`. Available algorithms depend on the OpenSSL build. Only fixed-length digests are supported; extendable-output functions such as SHAKE are not supported.
 
-Specifies the secret exposed through `$secure_link_hash_secret`. The value may contain
-variables and can be included in `secure_link_hash_message`.
+## Embedded Variables
 
-secure_link_hash_algorithm
--------------------
+### $secure_link_hash
 
-**syntax:** `secure_link_hash_algorithm name`
+`1` when the digest matches and the configured time bounds are satisfied; an empty string otherwise.
 
-**default:** `secure_link_hash_algorithm sha256`
+### $secure_link_hash_secret
 
-**context:** `http`, `server`, `location`, `when`
+The evaluated value of `secure_link_hash_secret`, or an empty string when it is not configured.
 
-Specifies an OpenSSL digest algorithm name with a fixed output size. Extendable-output functions such as SHAKE are not supported.
+## Token generation
 
-Application side should use a standard hash function to generate hash, which then needs to be hex or base64url encoded. Example in Perl below.
+The following examples match the SHA-256 configuration in [Synopsis](#synopsis). They use `my_secret_key` and a 60-second lifetime. The message is `path|timestamp|lifetime|secret`; `path` must match nginx's normalized `$uri`.
 
-#### Variable $data contains secure token, timestamp in ISO 8601 format, and expiration period in seconds
+For a Base64URL token, also change the nginx configuration to `digest=base64url`.
+
+### Perl
+
+With `ngx_http_perl_module`, this variable returns the query parameters for the current request path:
 
 ```nginx
 perl_set $secure_token '
     sub {
-        use Digest::SHA qw(sha256_base64);
-        use POSIX qw(strftime);
+        use Digest::SHA qw(sha256_hex sha256_base64);
 
-        my $now = time();
-        my $secret = "my_very_secret_key";
-        my $expire = 60;
-        my $tz = strftime("%z", localtime($now));
-        $tz =~ s/(\d{2})(\d{2})/$1:$2/;
-        my $timestamp = strftime("%Y-%m-%dT%H:%M:%S", localtime($now)) . $tz;
         my $r = shift;
-        my $data = $r->uri;
+        my $secret = "my_secret_key";
+        my $timestamp = time();
+        my $lifetime = 60;
+        my $message = join("|", $r->uri, $timestamp, $lifetime, $secret);
+        my $signature = sha256_hex($message);
 
-        # hex
-        my $string_to_hash = $data . "|" . $timestamp . "|" . $expire . "|" . $secret;
-        my $digest_binary = sha256($string_to_hash);
-        my $digest = unpack("H*", $digest_binary);
+        # Base64URL alternative:
+        # my $signature = sha256_base64($message);
+        # $signature =~ tr(+/)(-_);
 
-        # base64url
-        # my $digest = sha256_base64($data . "|" . $timestamp . "|" . $expire . "|" . $secret);
-        # $digest =~ tr/+/_/;
-        # $digest =~ s/=+$//;
-
-        $data = "st=" . $digest . "&ts=" . $timestamp . "&e=" . $expire;
-        return $data;
+        return "st=$signature&ts=$timestamp&e=$lifetime";
     }
 ';
 ```
 
-A similar function in PHP
+### PHP
 
 ```php
-$secret = 'my_very_secret_key';
-$expire = 60;
-$algo = 'sha256';
-$timestamp = date('c');
-$unixtimestamp = time();
-$stringtosign = "/files/top_secret.pdf|{$unixtimestamp}|{$expire}|{$secret}";
-// hex
-$hash = bin2hex(hash($algo, $stringtosign, true));
-// base64url
-// $hash = base64_encode(hash($algo, $stringtosign, true));
-// $hash = strtr($hash, '+/', '-_');
-// $hash = str_replace('=', '', $hash);
-$host = $_SERVER['HTTP_HOST'];
-$loc = "https://{$host}/files/top_secret.pdf?st={$hash}&ts={$unixtimestamp}&e={$expire}";
+<?php
+$secret = 'my_secret_key';
+$path = '/files/top_secret.pdf';
+$timestamp = time();
+$lifetime = 60;
+$message = "{$path}|{$timestamp}|{$lifetime}|{$secret}";
+$signature = hash('sha256', $message);
+
+// Base64URL alternative:
+// $signature = rtrim(strtr(base64_encode(hash('sha256', $message, true)), '+/', '-_'), '=');
+
+$query = http_build_query(['st' => $signature, 'ts' => $timestamp, 'e' => $lifetime], '', '&', PHP_QUERY_RFC3986);
+echo "https://example.com{$path}?{$query}\n";
 ```
 
-Using Unix timestamp in Node.js
+### Node.js
 
 ```javascript
-const crypto = require("crypto");
-const secret = 'my_very_secret_key';
-const expire = 60;
-const unixTimestamp = Math.round(Date.now() / 1000.);
-const stringToSign = `/files/top_secret.pdf|${unixTimestamp}|${expire}|${secret}`;
-// hex
-const hash = crypto.createHash('sha256').update(stringToSign).digest('hex')
-// base64url
-// const hash = crypto.createHash('sha256').update(stringToSign).digest('base64')
-//       .replace(/=/g, '')
-//       .replace(/\+/g, '-')
-//       .replace(/\//g, '_');
-const loc = `https://host/files/top_secret.pdf?st=${hash}&ts=${unixTimestamp}&e=${expire}`;
+const crypto = require('crypto');
+
+const secret = 'my_secret_key';
+const path = '/files/top_secret.pdf';
+const timestamp = Math.floor(Date.now() / 1000);
+const lifetime = 60;
+const message = `${path}|${timestamp}|${lifetime}|${secret}`;
+const signature = crypto.createHash('sha256').update(message).digest('hex');
+
+// Base64URL alternative:
+// const signature = crypto.createHash('sha256').update(message).digest('base64')
+//     .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+
+const query = new URLSearchParams({st: signature, ts: timestamp, e: lifetime});
+console.log(`https://example.com${path}?${query}`);
 ```
 
-Bash version
+### Python
 
-```shell
-#!/bin/bash
+```python
+import hashlib
+import time
+from urllib.parse import urlencode
 
-SECRET="my_super_secret"
-TIME_STAMP="$(date -d "today + 0 minutes" +%s)";
-EXPIRES="3600"; # seconds
-URL="/file/my_secret_file.txt"
-ST="$URL|$TIME_STAMP|$EXPIRES|$SECRET"
-# hex
-TOKEN="$(echo -n $ST | openssl dgst -sha256 | awk '{print $1}')"
-# Base64url
-# TOKEN="$(echo -n $ST | openssl dgst -sha256 -binary | openssl base64 | tr +/ -_ | tr -d =)"
+secret = "my_secret_key"
+path = "/files/top_secret.pdf"
+timestamp = int(time.time())
+lifetime = 60
+message = f"{path}|{timestamp}|{lifetime}|{secret}".encode("utf-8")
+signature = hashlib.sha256(message).hexdigest()
 
-echo "http://127.0.0.1$URL?st=$TOKEN&ts=$TIME_STAMP&e=$EXPIRES"
+# Base64URL alternative:
+# import base64
+# signature = base64.urlsafe_b64encode(hashlib.sha256(message).digest()).rstrip(b"=").decode("ascii")
+
+query = urlencode({"st": signature, "ts": timestamp, "e": lifetime})
+print(f"https://example.com{path}?{query}")
 ```
 
-Embedded Variables
-==================
-* `$secure_link_hash` - If the hash is correct and the link has not expired then $secure_link_hash is "1". Otherwise, it is null.
-* `$secure_link_hash_secret` - The value of the secure_link_hash_secret directive
+### Bash
 
+```bash
+#!/usr/bin/env bash
 
-Contributing:
-=============
+secret='my_secret_key'
+path='/files/top_secret.pdf'
+timestamp=$(date +%s)
+lifetime=60
+message="$path|$timestamp|$lifetime|$secret"
+signature=$(printf '%s' "$message" | openssl dgst -sha256 | awk '{print $NF}')
 
-Git source repositories: http://github.com/hanadalee/ngx_http_secure_link_hash_module/tree/master
+# Base64URL alternative:
+# signature=$(printf '%s' "$message" | openssl dgst -sha256 -binary | openssl base64 -A | tr '/+' '_-' | tr -d '=')
 
-Please feel free to fork the project at GitHub and submit pull requests or patches.
+printf '%s\n' "https://example.com$path?st=$signature&ts=$timestamp&e=$lifetime"
+```
+
+## Tests
+
+The integration tests require Perl, the `nginx-tests` harness, and an nginx binary built with this module. Run from the module directory:
+
+```sh
+TEST_NGINX_BINARY=/path/to/nginx \
+PERL5LIB=/path/to/nginx-tests/lib \
+prove -v t/*.t
+```
+
+Tests for conditional configuration are skipped when `ngx_expr_module` is unavailable. For a dynamic build, also set `TEST_NGINX_GLOBALS='load_module /path/to/ngx_http_secure_link_hash_module.so;'`.
+
+The [CI workflow](.github/workflows/test.yml) covers static and dynamic builds, builds with and without `ngx_expr_module`, and AddressSanitizer/UndefinedBehaviorSanitizer checks.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for version history and breaking changes.
+
+## Contributing
+
+Submit issues and pull requests to the [GitHub repository](https://github.com/HanadaLee/ngx_http_secure_link_hash_module).
+
+## License
+
+Released under the [Unlicense](LICENSE).

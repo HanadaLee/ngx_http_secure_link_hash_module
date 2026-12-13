@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1
+
+- Resolve digest algorithms and lengths during configuration.
+
 ## 2.0.0
 
 ### Breaking changes

@@ -13,6 +13,7 @@
 #endif
 
 #include <openssl/evp.h>
+#include <openssl/sha.h>
 #include <openssl/crypto.h>
 
 
@@ -43,6 +44,13 @@ typedef struct {
 
 
 typedef struct {
+    ngx_str_t                                name;
+    const EVP_MD                            *md;
+    int                                      size;
+} ngx_http_secure_link_hash_digest_t;
+
+
+typedef struct {
 #if (NGX_EXPR)
     ngx_array_t                             *enable;
     ngx_array_t                             *time;
@@ -56,7 +64,7 @@ typedef struct {
     ngx_http_secure_link_hash_token_conf_t  *token;
     ngx_http_complex_value_t                *message;
     ngx_http_complex_value_t                *secret;
-    ngx_str_t                                algorithm;
+    ngx_http_secure_link_hash_digest_t      *algorithm;
 #endif
 } ngx_http_secure_link_hash_conf_t;
 
@@ -75,6 +83,12 @@ static ngx_int_t ngx_http_secure_link_hash_parse_offset(ngx_str_t *value,
     time_t *offset);
 static ngx_int_t ngx_http_secure_link_hash_decode_base64(ngx_str_t *dst,
     ngx_str_t *src, ngx_uint_t url);
+#if (NGX_EXPR)
+static char *ngx_http_secure_link_hash_algorithm(ngx_conf_t *cf,
+    ngx_command_t *cmd, void *conf);
+#endif
+static char *ngx_http_secure_link_hash_set_digest(ngx_conf_t *cf,
+    ngx_command_t *cmd, void *conf);
 static char *ngx_http_secure_link_hash_check_time(ngx_conf_t *cf,
     ngx_command_t *cmd, void *conf);
 static char *ngx_http_secure_link_hash_check_token(ngx_conf_t *cf,
@@ -164,9 +178,9 @@ static ngx_command_t  ngx_http_secure_link_hash_commands[] = {
 #endif
                         |NGX_CONF_TAKE1,
 #if (NGX_EXPR)
-      ngx_conf_set_conditional_str_slot,
+      ngx_http_secure_link_hash_algorithm,
 #else
-      ngx_conf_set_str_slot,
+      ngx_http_secure_link_hash_set_digest,
 #endif
       NGX_HTTP_LOC_CONF_OFFSET,
       offsetof(ngx_http_secure_link_hash_conf_t, algorithm),
@@ -230,13 +244,14 @@ ngx_http_secure_link_hash_variable(ngx_http_request_t *r,
     u_int                                    digest_len;
     time_t                                   timestamp, now, start, end;
     ngx_tm_t                                 tm;
-    ngx_str_t                                hash, value, *algorithm;
+    ngx_str_t                                hash, value;
     ngx_int_t                                start_set, end_set;
     ngx_flag_t                               enable;
     EVP_MD_CTX                              *md;
     const EVP_MD                            *evp_md;
     ngx_http_complex_value_t                *message, *secret;
     ngx_http_secure_link_hash_conf_t        *conf;
+    ngx_http_secure_link_hash_digest_t      *algorithm;
     ngx_http_secure_link_hash_time_conf_t   *time_conf;
     ngx_http_secure_link_hash_token_conf_t  *token_conf;
     u_char                                   hash_buf[EVP_MAX_MD_SIZE];
@@ -250,14 +265,14 @@ ngx_http_secure_link_hash_variable(ngx_http_request_t *r,
     token_conf = ngx_http_get_expr_ptr_value(r, conf->token);
     message = ngx_http_get_expr_ptr_value(r, conf->message);
     secret = ngx_http_get_expr_ptr_value(r, conf->secret);
-    algorithm = ngx_http_get_expr_str_value(r, conf->algorithm);
+    algorithm = ngx_http_get_expr_ptr_value(r, conf->algorithm);
 #else
     enable = conf->enable;
     time_conf = conf->time;
     token_conf = conf->token;
     message = conf->message;
     secret = conf->secret;
-    algorithm = &conf->algorithm;
+    algorithm = conf->algorithm;
 #endif
 
     if (!enable
@@ -395,24 +410,27 @@ ngx_http_secure_link_hash_variable(ngx_http_request_t *r,
 
 token:
 
-    if (algorithm == NULL || algorithm->len == 0) {
-        goto not_found;
-    }
+    if (algorithm == NULL) {
+        evp_md = EVP_sha256();
+        md_size = SHA256_DIGEST_LENGTH;
 
-    evp_md = EVP_get_digestbyname((const char *) algorithm->data);
-    if (evp_md == NULL) {
-        ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
-                       "secure link hash: unknown cryptographic "
-                       "hash function \"%s\"", algorithm->data);
+    } else {
+        if (algorithm->name.len == 0) {
+            goto not_found;
+        }
 
-        return NGX_ERROR;
-    }
+        evp_md = algorithm->md;
+        if (evp_md == NULL) {
+            ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                           "secure link hash: unknown cryptographic "
+                           "hash function \"%V\"", &algorithm->name);
+            return NGX_ERROR;
+        }
 
-    md_size = EVP_MD_size(evp_md);
-    if (md_size <= 0 || md_size > EVP_MAX_MD_SIZE
-        || (EVP_MD_flags(evp_md) & EVP_MD_FLAG_XOF))
-    {
-        goto not_found;
+        md_size = algorithm->size;
+        if (md_size == 0) {
+            goto not_found;
+        }
     }
 
     hash.len = md_size;
@@ -438,9 +456,7 @@ token:
     } else if (token_conf->token_digest == NGX_HTTP_SECURE_LINK_HASH_BASE64) {
 
         if (ngx_http_secure_link_hash_decode_base64(&hash, &value, 0)
-
             != NGX_OK)
-
         {
             ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
                           "secure link hash: token base64 decode fail");
@@ -451,9 +467,7 @@ token:
     {
 
         if (ngx_http_secure_link_hash_decode_base64(&hash, &value, 1)
-
             != NGX_OK)
-
         {
             ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
                           "secure link hash: token base64url decode fail");
@@ -582,18 +596,15 @@ ngx_http_secure_link_hash_create_conf(ngx_conf_t *cf)
 
 #if (NGX_EXPR)
     conf->enable = NGX_CONF_UNSET_PTR;
+#else
+    conf->enable = NGX_CONF_UNSET;
+#endif
+
     conf->time = NGX_CONF_UNSET_PTR;
     conf->token = NGX_CONF_UNSET_PTR;
     conf->message = NGX_CONF_UNSET_PTR;
     conf->secret = NGX_CONF_UNSET_PTR;
     conf->algorithm = NGX_CONF_UNSET_PTR;
-#else
-    conf->enable = NGX_CONF_UNSET;
-    conf->time = NGX_CONF_UNSET_PTR;
-    conf->token = NGX_CONF_UNSET_PTR;
-    conf->message = NGX_CONF_UNSET_PTR;
-    conf->secret = NGX_CONF_UNSET_PTR;
-#endif
 
     return conf;
 }
@@ -606,8 +617,6 @@ ngx_http_secure_link_hash_merge_conf(ngx_conf_t *cf, void *parent, void *child)
     ngx_http_secure_link_hash_conf_t  *conf = child;
 
 #if (NGX_EXPR)
-    ngx_str_t  algorithm = ngx_string("sha256");
-
     if (ngx_conf_merge_expr_flag_value(cf, &conf->enable, prev->enable, 0)
         != NGX_OK
         || ngx_conf_merge_expr_ptr_value(cf, &conf->time, prev->time, NULL)
@@ -619,8 +628,8 @@ ngx_http_secure_link_hash_merge_conf(ngx_conf_t *cf, void *parent, void *child)
            != NGX_OK
         || ngx_conf_merge_expr_ptr_value(cf, &conf->secret, prev->secret, NULL)
            != NGX_OK
-        || ngx_conf_merge_expr_str_value(cf, &conf->algorithm,
-                                         prev->algorithm, algorithm)
+        || ngx_conf_merge_expr_ptr_value(cf, &conf->algorithm,
+                                         prev->algorithm, NULL)
            != NGX_OK)
     {
         return NGX_CONF_ERROR;
@@ -631,7 +640,7 @@ ngx_http_secure_link_hash_merge_conf(ngx_conf_t *cf, void *parent, void *child)
     ngx_conf_merge_ptr_value(conf->token, prev->token, NULL);
     ngx_conf_merge_ptr_value(conf->message, prev->message, NULL);
     ngx_conf_merge_ptr_value(conf->secret, prev->secret, NULL);
-    ngx_conf_merge_str_value(conf->algorithm, prev->algorithm, "sha256");
+    ngx_conf_merge_ptr_value(conf->algorithm, prev->algorithm, NULL);
 #endif
 
     return NGX_CONF_OK;
@@ -708,6 +717,61 @@ ngx_http_secure_link_hash_decode_base64(ngx_str_t *dst, ngx_str_t *src,
     rc = url ? ngx_decode_base64url(dst, src) : ngx_decode_base64(dst, src);
 
     return rc;
+}
+
+
+#if (NGX_EXPR)
+
+static char *
+ngx_http_secure_link_hash_algorithm(ngx_conf_t *cf, ngx_command_t *cmd,
+    void *conf)
+{
+    return ngx_expr_call_ptr_slot(cf, cmd, conf,
+                                  sizeof(ngx_conf_expr_ptr_ctx_t),
+                                  offsetof(ngx_conf_expr_ptr_ctx_t, value),
+                                  offsetof(ngx_conf_expr_ptr_ctx_t, expr_id),
+                                  ngx_http_secure_link_hash_set_digest);
+}
+
+#endif
+
+
+static char *
+ngx_http_secure_link_hash_set_digest(ngx_conf_t *cf, ngx_command_t *cmd,
+    void *conf)
+{
+    u_char  *p = conf;
+
+    ngx_str_t                           *value;
+    ngx_http_secure_link_hash_digest_t  *digest, **slot;
+
+    slot = (ngx_http_secure_link_hash_digest_t **) (p + cmd->offset);
+    if (*slot != NGX_CONF_UNSET_PTR) {
+        return "is duplicate";
+    }
+
+    digest = ngx_pcalloc(cf->pool, sizeof(ngx_http_secure_link_hash_digest_t));
+    if (digest == NULL) {
+        return NGX_CONF_ERROR;
+    }
+
+    value = cf->args->elts;
+    digest->name = value[1];
+    *slot = digest;
+
+    if (digest->name.len == 0) {
+        return NGX_CONF_OK;
+    }
+
+    digest->md = EVP_get_digestbyname((const char *) digest->name.data);
+    if (digest->md && !(EVP_MD_flags(digest->md) & EVP_MD_FLAG_XOF)) {
+        digest->size = EVP_MD_size(digest->md);
+        if (digest->size <= 0 || digest->size > EVP_MAX_MD_SIZE) {
+            digest->size = 0;
+        }
+    }
+
+    return NGX_CONF_OK;
 }
 
 

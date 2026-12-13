@@ -33,7 +33,6 @@ http {
     secure_link_hash on;
     secure_link_hash_secret default-secret;
     secure_link_hash_message payload;
-    secure_link_hash_algorithm sha256;
     secure_link_hash_check_token $http_x_token digest=hex;
 
     server {
@@ -75,6 +74,14 @@ http {
             secure_link_hash_secret "";
             return 200 "$secure_link_hash";
         }
+        location /empty-algorithm {
+            secure_link_hash_algorithm "";
+            return 200 "$secure_link_hash";
+        }
+        location /unknown-algorithm {
+            secure_link_hash_algorithm nonexistent;
+            return 200 "$secure_link_hash";
+        }
         location /xof {
             secure_link_hash_algorithm shake128;
             return 200 "$secure_link_hash";
@@ -104,7 +111,9 @@ my $max = $Config{ivsize} == 8 ? '9223372036854775807' : '2147483647';
 my $date = strftime('%Y-%m-%dT%H:%M:%S', gmtime($now));
 
 my @cases = (
-    ['/hex', $hex, '1', 'hex token'],
+    ['/hex', $hex, '1', 'default SHA-256 digest'],
+    ['/empty-algorithm', $hex, '', 'empty digest does not use the default'],
+    ['/unknown-algorithm', $hex, '', 'unknown digest does not use the default'],
     ['/hex', uc($hex), '1', 'uppercase hex token'],
     ['/hex', substr($hex, 0, -2), '', 'truncated hex token'],
     ['/hex', '00' x 2048, '', 'oversized hex token'],

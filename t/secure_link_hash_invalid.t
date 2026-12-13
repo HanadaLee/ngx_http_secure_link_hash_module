@@ -33,7 +33,7 @@ my @cases = (
 );
 
 my $t = Test::Nginx->new()->has(qw/http ngx_http_secure_link_hash_module/)
-    ->plan(2 * scalar(@cases) + 2);
+    ->plan(2 * scalar(@cases) + 4);
 
 for my $case (@cases) {
     my ($parameters, $expected, $name) = @$case;
@@ -42,6 +42,9 @@ for my $case (@cases) {
 
 check_invalid('secure_link_hash_check_token value digest=base64suffix;',
     qr/invalid token format/, 'digest suffix');
+
+check_invalid('secure_link_hash_algorithm sha256; secure_link_hash_algorithm sha512;',
+    qr/is duplicate/, 'duplicate algorithm');
 
 undef $t;
 
